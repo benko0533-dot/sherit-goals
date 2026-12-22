@@ -39,6 +39,7 @@
     return String(s == null ? '' : s).toLowerCase().replace(/["'׳״`]/g, '').replace(/[ךםןףץ]/g, function (c) { return FIN[c]; })
       .replace(/[^0-9a-zא-ת%]+/g, ' ').trim();
   }
+  function nA(n) { return n === 1 ? 'הישג אחד' : n + ' הישגים'; }
   function hit(words, text) { var n = norm(text); return words.every(function (w) { return n.indexOf(w) >= 0; }); }
   /* הדגשת המילים שנמצאו */
   function mk(text, words) {
@@ -88,12 +89,12 @@
     var masters = !mgr ? [] : src.masters.filter(function (m) { return hit(words, [m.num, m.title, m.owner, m.notes].join(' ')); })
       .map(function (m) {
         var n = src.achs.filter(function (a) { return a.master === m.num; }).length;
-        return row('srMaster', m.num, m.num + '. ' + m.title, [n + ' הישגים', m.target ? 'יעד: ' + m.target : ''].filter(Boolean).join(' · '), words);
+        return row('srMaster', m.num, m.num + '. ' + m.title, [nA(n), m.target ? 'יעד: ' + m.target : ''].filter(Boolean).join(' · '), words);
       });
     var staff = !mgr ? [] : src.staff.filter(function (s) { return hit(words, s.name); })
       .map(function (s) {
         var n = src.achs.filter(function (a) { return a.emp === s.name; }).length;
-        return row('viewEmp', s.name, s.name, n + ' הישגים · מעבר למסך של העובד', words);
+        return row('viewEmp', s.name, s.name, nA(n) + ' · מעבר למסך של העובד', words);
       });
     var html = group('s', 'עובדים', staff) + group('h', 'הישגים', achs) + group('a', 'פעולות', acts) + group('m', 'תוכנית אב', masters);
     res.innerHTML = html || '<div class="empty">לא נמצא כלום. אפשר לנסות מילה אחת או חלק ממילה.</div>';

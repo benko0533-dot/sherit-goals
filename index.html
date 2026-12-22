@@ -104,6 +104,9 @@ function render(html) {
                '<link rel="apple-touch-icon" href="icon-180.png">' +
                '<title>יעדים 2027 – שארית ישראל</title>' + shim;
     html = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, function (m) { return m + head; }) : head + html;
+    // תוספות (חיפוש חופשי) – קובץ addons.js באתר הזה, נטען אחרי קוד המסך
+    var end = html.lastIndexOf('</body>'), add = '<script src="addons.js?v=1"><\/script>';
+    html = end >= 0 ? html.slice(0, end) + add + html.slice(end) : html + add;
     document.open();
     document.write(html);
     document.close();
