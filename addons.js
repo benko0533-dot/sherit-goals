@@ -1,0 +1,131 @@
+/* תוספות למסך יעדים 2027 – נטען אחרי קוד המסך שמגיע מ-Apps Script.
+ * חיפוש חופשי: מנהל מחפש בכל הנתונים, עובד רק בהישגים ובפעולות שלו.
+ * לא שומר ולא משנה נתונים. אם התוספת נכשלת – האפליקציה ממשיכה לעבוד כרגיל. */
+(function () {
+  if (typeof render !== 'function' || !document.getElementById('main')) return;
+  var MAX = 12, more = {};
+
+  var css = document.createElement('style');
+  css.textContent =
+    '#srch{padding:12px 16px 0}#srch.off{display:none}' +
+    '#srch .sbox{display:flex;align-items:center;gap:8px;background:#fff;border:1.5px solid var(--line);border-radius:12px;padding:0 12px;min-height:46px}' +
+    '#srch .sbox:focus-within{border-color:var(--navy3)}' +
+    '#srch input{flex:1;min-width:0;border:0;outline:0;background:transparent;font-size:16px;padding:10px 0}' +
+    '#srch input::-webkit-search-cancel-button{display:none}' +
+    '#srchX{border:0;background:var(--line2);border-radius:50%;width:30px;height:30px;font-size:15px;line-height:1;flex:none}' +
+    '#srchRes{padding:12px 16px 100px;display:flex;flex-direction:column;gap:10px}' +
+    '#srchRes h2{margin:4px 0 0;font-size:15px}' +
+    '#srchRes .sr{display:block;width:100%;text-align:right;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px;min-height:48px}' +
+    '#srchRes .sr b{display:block;font-size:14.5px}#srchRes .sr span{display:block;font-size:12.5px;color:var(--muted);margin-top:2px}' +
+    '#srchRes mark{background:#FFE9A8;color:inherit;border-radius:3px}' +
+    '#srchRes .smore{border:0;background:transparent;color:var(--blue);font-weight:700;padding:8px;min-height:40px}';
+  document.head.appendChild(css);
+
+  var box = document.createElement('div');
+  box.id = 'srch'; box.className = 'off';
+  box.innerHTML = '<div class="sbox"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#6B7585" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>' +
+    '<input id="srchQ" type="search" autocomplete="off" enterkeyhint="search" aria-label="חיפוש חופשי">' +
+    '<button type="button" id="srchX" aria-label="ניקוי החיפוש" style="display:none">✕</button></div>';
+  var res = document.createElement('div');
+  res.id = 'srchRes'; res.style.display = 'none';
+  var main = document.getElementById('main');
+  main.parentNode.insertBefore(box, main);
+  main.parentNode.insertBefore(res, main);
+  var inp = document.getElementById('srchQ'), x = document.getElementById('srchX');
+
+  /* התעלמות מגרשיים, סימנים ואותיות סופיות */
+  var FIN = { 'ך': 'כ', 'ם': 'מ', 'ן': 'נ', 'ף': 'פ', 'ץ': 'צ' };
+  function norm(s) {
+    return String(s == null ? '' : s).toLowerCase().replace(/["'׳״`]/g, '').replace(/[ךםןףץ]/g, function (c) { return FIN[c]; })
+      .replace(/[^0-9a-zא-ת%]+/g, ' ').trim();
+  }
+  function hit(words, text) { var n = norm(text); return words.every(function (w) { return n.indexOf(w) >= 0; }); }
+  /* הדגשת המילים שנמצאו */
+  function mk(text, words) {
+    return String(text == null ? '' : text).split(/(\s+)/).map(function (t) {
+      var n = norm(t);
+      return n && words.some(function (w) { return n.indexOf(w) >= 0; }) ? '<mark>' + esc(t) + '</mark>' : esc(t);
+    }).join('');
+  }
+  function row(a, v, title, sub, words) {
+    return '<button type="button" class="sr" data-a="' + a + '" data-v="' + esc(v) + '"><b>' + mk(title, words) + '</b><span>' + mk(sub, words) + '</span></button>';
+  }
+  function group(key, title, items) {
+    if (!items.length) return '';
+    var show = more[key] ? items : items.slice(0, MAX);
+    return '<h2>' + title + ' (' + items.length + ')</h2>' + show.join('') +
+      (items.length > show.length ? '<button type="button" class="smore" data-more="' + key + '">להציג את כל ה-' + items.length + '</button>' : '');
+  }
+
+  function draw() {
+    var on = !!(typeof D !== 'undefined' && D && D.me && TOKEN);
+    box.className = on ? '' : 'off';
+    if (!on) { inp.value = ''; }
+    var words = norm(inp.value).split(' ').filter(Boolean), active = on && words.length > 0;
+    x.style.display = inp.value ? '' : 'none';
+    res.style.display = active ? '' : 'none';
+    main.style.display = active ? 'none' : '';
+    if (!on) return;
+    var mgr = !!D.me.isManager;
+    inp.placeholder = mgr ? 'חיפוש: הישג, פעולה, עובד, תוכנית אב…' : 'חיפוש בהישגים ובפעולות שלי…';
+    if (!active) return;
+    if (mgr && !M) { loadMgr(); res.innerHTML = '<div class="loading">טוען את כל הנתונים לחיפוש…</div>'; return; }
+
+    var src = mgr ? M : D, achBy = {}, mBy = {}, cnt = {};
+    src.masters.forEach(function (m) { mBy[m.num] = m.title; });
+    src.achs.forEach(function (a) { achBy[a.id] = a; cnt[a.id] = [0, 0]; });
+    src.acts.forEach(function (c) { var k = cnt[c.ach]; if (k) { k[1]++; if (c.status === src.actDone) k[0]++; } });
+    var open = mgr ? 'openAch' : 'open';
+
+    var achs = src.achs.filter(function (a) { return hit(words, [a.name, a.emp, a.q, a.status, mgr ? '' : mBy[a.master]].join(' ')); })
+      .sort(function (p, q) { return hit(words, q.name) - hit(words, p.name); })
+      .map(function (a) { return row(open, a.id, a.name, [a.emp, a.q || 'ללא רבעון', a.status, cnt[a.id][0] + '/' + cnt[a.id][1] + ' פעולות'].filter(Boolean).join(' · '), words); });
+    var acts = src.acts.filter(function (c) { return achBy[c.ach] && hit(words, c.t + ' ' + (c.note || '')); })
+      .map(function (c) {
+        var a = achBy[c.ach];
+        return row(open, c.ach, (c.status === src.actDone ? '✓ ' : '') + c.t, [c.note, 'הישג: ' + a.name, a.emp, c.status].filter(Boolean).join(' · '), words);
+      });
+    var masters = !mgr ? [] : src.masters.filter(function (m) { return hit(words, [m.num, m.title, m.owner, m.notes].join(' ')); })
+      .map(function (m) {
+        var n = src.achs.filter(function (a) { return a.master === m.num; }).length;
+        return row('srMaster', m.num, m.num + '. ' + m.title, [n + ' הישגים', m.target ? 'יעד: ' + m.target : ''].filter(Boolean).join(' · '), words);
+      });
+    var staff = !mgr ? [] : src.staff.filter(function (s) { return hit(words, s.name); })
+      .map(function (s) {
+        var n = src.achs.filter(function (a) { return a.emp === s.name; }).length;
+        return row('viewEmp', s.name, s.name, n + ' הישגים · מעבר למסך של העובד', words);
+      });
+    var html = group('s', 'עובדים', staff) + group('h', 'הישגים', achs) + group('a', 'פעולות', acts) + group('m', 'תוכנית אב', masters);
+    res.innerHTML = html || '<div class="empty">לא נמצא כלום. אפשר לנסות מילה אחת או חלק ממילה.</div>';
+  }
+
+  function clear() { inp.value = ''; more = {}; draw(); }
+  inp.addEventListener('input', function () { more = {}; draw(); });
+  inp.addEventListener('keydown', function (e) { if (e.key === 'Escape') clear(); if (e.key === 'Enter') inp.blur(); });
+  x.addEventListener('click', function () { clear(); inp.focus(); });
+  res.addEventListener('click', function (e) {
+    var m = e.target.closest('[data-more]');
+    if (m) { more[m.getAttribute('data-more')] = true; draw(); return; }
+    var b = e.target.closest('.sr');
+    if (!b) return;
+    if (b.getAttribute('data-a') === 'srMaster') {
+      e.stopPropagation();
+      var num = b.getAttribute('data-v');
+      S.tab = 'mgr'; S.mtab = 'master'; S.form = null; clear(); render();
+      var c = main.querySelector('[data-a="editMaster"][data-v="' + num + '"]');
+      if (c) c.closest('.card').scrollIntoView({ block: 'center' });
+      return;
+    }
+    setTimeout(clear, 0); // הלחיצה עצמה מטופלת בקוד הקיים של המסך
+  });
+  // מעבר לשונית למטה סוגר את החיפוש
+  document.getElementById('nav').addEventListener('click', function () { if (inp.value) clear(); });
+
+  var _render = render;
+  window.render = function () { _render.apply(this, arguments); try { draw(); } catch (e) {} };
+  if (typeof showLogin === 'function') {
+    var _login = showLogin;
+    window.showLogin = function () { _login.apply(this, arguments); inp.value = ''; box.className = 'off'; res.style.display = 'none'; main.style.display = ''; };
+  }
+  try { draw(); } catch (e) {}
+})();
