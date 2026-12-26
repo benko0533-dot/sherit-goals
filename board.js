@@ -14,11 +14,11 @@
     '#bd .top{display:flex;align-items:center;gap:20px;flex-wrap:wrap;background:#13244A;border-radius:16px;padding:14px 20px}',
     '#bd h1{margin:0;font-size:clamp(22px,2.3vw,44px);line-height:1.15;flex:none}',
     '#bd .all{flex:1;min-width:220px}#bd .all .t{display:flex;justify-content:space-between;font-size:clamp(14px,1.05vw,20px);margin-bottom:6px}',
-    '#bd .acts{display:flex;gap:8px;flex-wrap:wrap}',
+    '#bd .bAct{display:flex;gap:8px;flex-wrap:wrap}',
     '#bd .b{border:1px solid #3C5690;background:transparent;color:#EAF1FF;border-radius:10px;min-height:42px;padding:0 14px;font-size:14.5px;font-weight:700}',
     '#bd .b.on{background:#1FB5A0;border-color:#1FB5A0;color:#06231F}#bd .b:disabled{opacity:.5}',
     '#bd .bar{position:relative;height:clamp(9px,.8vw,15px);background:#263B69;border-radius:99px;overflow:hidden}',
-    '#bd .bar i{position:absolute;inset-block:0;right:0;border-radius:99px}#bd .bar .w{background:#4C76B8}#bd .bar .d{background:#35D6BE}',
+    '#bd .bar i{position:absolute;top:0;bottom:0;right:0;left:auto;height:100%;display:block;border-radius:99px}#bd .bar .w{background:#4C76B8}#bd .bar .d{background:#35D6BE}',
     '#bd .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:clamp(8px,.8vw,16px)}',
     '#bd .tile{background:#33301F;border:1.5px solid #C9A14A;border-radius:14px;padding:10px 12px;text-align:center;color:#FFE9B8}',
     '#bd .tile b{display:block;font-size:clamp(28px,2.9vw,56px);line-height:1.1;color:#FFD679;font-variant-numeric:tabular-nums}',
@@ -98,7 +98,7 @@
     var lead = Object.keys(tot).sort(function (x, y) { return tot[y] - tot[x]; }), ties = lead.filter(function (n) { return tot[n] === tot[lead[0]]; });
     var end = new Date(2027, 11, 31), days = Math.max(0, Math.ceil((end - new Date(B.now)) / 864e5));
 
-    var h = '<div class="in"><div class="top"><h1>יעדים והישגים 2027</h1><div class="all"><div class="t"><b>הושלם ' + (pc(avg, 100)) + '%</b><span>ממוצע כל היעדים</span></div>' + bar(avg, avgW - avg, 100) + '</div><div class="acts">'
+    var h = '<div class="in"><div class="top"><h1>יעדים והישגים 2027</h1><div class="all"><div class="t"><b>הושלם ' + (pc(avg, 100)) + '%</b><span>ממוצע כל היעדים</span></div>' + bar(avg, avgW - avg, 100) + '</div><div class="bAct">'
       + (mgr ? '<button type="button" class="b' + (B.open ? ' on' : '') + '" data-b="share" ' + (busy ? 'disabled' : '') + '>' + (B.open ? 'פתוח לעובדים ✓' : 'לפתוח לעובדים') + '</button>' : '')
       + '<button type="button" class="b" data-b="full">מסך מלא</button>' + close + '</div></div>';
     h += '<div class="tiles">' + L.filter(function (c) { return c.m.goal; }).map(function (c) {
