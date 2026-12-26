@@ -4,7 +4,7 @@
  * אם התוספת נכשלת – האפליקציה ממשיכה לעבוד כרגיל. */
 (function () {
   if (typeof render !== 'function' || !document.getElementById('main')) return;
-  var MAX = 12, more = {}, onlyP = false;
+  var MAX = 12, more = {}, onlyP = false, ret = null, pos = null, mainY = 0, was = false;
 
   var css = document.createElement('style');
   css.textContent =
@@ -21,6 +21,7 @@
     '#srch .flt{display:flex;gap:8px;margin-top:8px}' +
     '#srchP{border:1.5px solid var(--line);background:#fff;border-radius:999px;padding:0 16px;min-height:42px;font-size:14.5px;font-weight:700}' +
     '#srchP[aria-pressed=true]{background:#5B3FA8;border-color:#5B3FA8;color:#fff}' +
+    '.goBack{display:inline-flex;align-items:center;gap:6px;align-self:flex-start;border:0;background:#12264A;color:#fff;border-radius:10px;min-height:44px;padding:0 16px;font-size:15px;font-weight:700;margin-bottom:8px}' +
     '.prjTag{display:inline-block;background:#ECE6FA;color:#4A3191;border-radius:6px;padding:1px 8px;font-size:12px;font-weight:700;margin-inline-start:6px;white-space:nowrap}' +
     '.prjBtn{border:1.5px solid #5B3FA8;background:#fff;color:#4A3191;border-radius:10px;min-height:44px;padding:0 14px;font-size:14px;font-weight:700;flex:none}' +
     '.prjBtn[aria-pressed=true]{background:#ECE6FA}' +
@@ -83,6 +84,15 @@
       })
       .setAchProject(TOKEN, id, on);
   }
+  /* חזרה מהישג לרשימה שממנה נכנסו (חיפוש או פרויקטים), לאותו מקום בדיוק */
+  function goRet() {
+    var t = ret; ret = null; if (!t) return;
+    S.tab = t.tab; S.mtab = t.mtab; S.backTo = null;
+    inp.value = t.q; onlyP = t.onlyP; more = t.more; was = true; mainY = t.mainY;
+    if (D.viewing !== t.view) gotoEmp(t.view); else render();
+    S.tab = t.tab; draw();
+    setTimeout(function () { window.scrollTo(0, t.y); }, 0);
+  }
   /* תגית "פרויקט" ליד השם בכל המסכים הקיימים, וכפתור סימון במסך ההישג */
   function decorate() {
     var P = {}, src = D && D.me && D.me.isManager && M ? M.achs.concat(D.achs) : (D && D.achs) || [];
@@ -92,6 +102,8 @@
       var n = b.querySelector('.name') || b.querySelector('b');
       if (n) n.insertAdjacentHTML('beforeend', '<span class="prjTag">פרויקט</span>');
     });
+    var bk = main.querySelector('.back');
+    if (S.tab === 'proj' && ret && bk && !main.querySelector('[data-ret]')) bk.insertAdjacentHTML('beforebegin', '<button type="button" class="goBack" data-ret="1">חזרה ' + (ret.onlyP ? 'לפרויקטים' : 'לתוצאות החיפוש') + '</button>');
     var t = main.querySelector('.ptitle'), a = t && S.tab === 'proj' && achById(S.ach);
     if (!a || t.nextElementSibling && t.nextElementSibling.classList.contains('prjRow')) return;
     if (D.me.isManager) t.insertAdjacentHTML('afterend', '<div class="prjRow">' + pBtn(a) + '</div>');
@@ -109,6 +121,9 @@
     box.className = on ? '' : 'off';
     if (!on) { inp.value = ''; onlyP = false; }
     var words = norm(inp.value).split(' ').filter(Boolean), active = on && (words.length > 0 || onlyP);
+    if (active && !was) mainY = window.scrollY;
+    if (!active && was) setTimeout(function () { if (!res.offsetHeight) window.scrollTo(0, mainY); }, 0); // חוזרים בדיוק למקום שבו היו
+    was = active;
     x.style.display = inp.value ? '' : 'none';
     res.style.display = active ? '' : 'none';
     main.style.display = active ? 'none' : '';
@@ -150,7 +165,7 @@
         return row('viewEmp', s.name, s.name, nA(n) + ' · מעבר למסך של העובד', words);
       });
     var html = group('s', 'עובדים', staff) + group('h', onlyP ? 'פרויקטים' : 'הישגים', achs) + group('a', 'פעולות', acts) + group('m', 'תוכנית אב', masters);
-    res.innerHTML = html || (onlyP ? '<div class="empty">' + (nP ? 'אין פרויקט שמתאים לחיפוש.' : mgr ? 'עוד לא סומנו פרויקטים. מחפשים הישג ולוחצים "+ פרויקט".' : 'אין לך הישגים שסומנו כפרויקט.') + '</div>' : '') || '<div class="empty">לא נמצא כלום. אפשר לנסות מילה אחת או חלק ממילה.</div>';
+    res.innerHTML = '<button type="button" class="goBack" data-back="1">חזרה להישגים</button>' + (html || (onlyP ? '<div class="empty">' + (nP ? 'אין פרויקט שמתאים לחיפוש.' : mgr ? 'עוד לא סומנו פרויקטים. מחפשים הישג ולוחצים "+ פרויקט".' : 'אין לך הישגים שסומנו כפרויקט.') + '</div>' : '') || '<div class="empty">לא נמצא כלום. אפשר לנסות מילה אחת או חלק ממילה.</div>');
   }
 
   function clear() { inp.value = ''; more = {}; onlyP = false; draw(); }
@@ -160,15 +175,28 @@
   pb.addEventListener('click', function () { onlyP = !onlyP; more = {}; draw(); });
   // סימון פרויקט: לפני הקוד הקיים, כדי שהלחיצה לא תפתח את ההישג
   document.addEventListener('click', function (e) {
-    var b = e.target.closest && e.target.closest('[data-prj]');
+    if (!e.target.closest) return;
+    if (e.target.closest('[data-ret]')) { e.stopPropagation(); e.preventDefault(); goRet(); return; }
+    // מהרשימות הרגילות: זוכרים את המקום בכניסה להישג, וחוזרים אליו
+    var o = main.contains(e.target) && e.target.closest('[data-a]');
+    if (o) {
+      var oa = o.getAttribute('data-a');
+      if (S.tab !== 'proj' && (oa === 'open' || oa === 'openAch')) { pos = window.scrollY; ret = null; }
+      else if (S.tab === 'proj' && o.classList.contains('back') && pos != null) { var y = pos; pos = null; ret = null; [0, 60].forEach(function (d) { setTimeout(function () { window.scrollTo(0, y); }, d); }); }
+    }
+    var b = e.target.closest('[data-prj]');
     if (!b) return;
     e.stopPropagation(); e.preventDefault(); togglePrj(b.getAttribute('data-prj'));
   }, true);
   res.addEventListener('click', function (e) {
     var m = e.target.closest('[data-more]');
     if (m) { more[m.getAttribute('data-more')] = true; draw(); return; }
+    if (e.target.closest('[data-back]')) { clear(); return; }
     var b = e.target.closest('.sr');
     if (!b) return;
+    var act = b.getAttribute('data-a');
+    if (act === 'open' || act === 'openAch') ret = { q: inp.value, onlyP: onlyP, more: more, y: window.scrollY, mainY: mainY, tab: S.tab === 'proj' ? 'home' : S.tab, mtab: S.mtab, view: D.viewing };
+    was = false;
     if (b.getAttribute('data-a') === 'srMaster') {
       e.stopPropagation();
       var num = b.getAttribute('data-v');
@@ -180,7 +208,7 @@
     setTimeout(clear, 0); // הלחיצה עצמה מטופלת בקוד הקיים של המסך
   });
   // מעבר לשונית למטה סוגר את החיפוש
-  document.getElementById('nav').addEventListener('click', function () { if (inp.value || onlyP) clear(); });
+  document.getElementById('nav').addEventListener('click', function () { was = false; ret = null; pos = null; if (inp.value || onlyP) clear(); });
 
   var _render = render;
   window.render = function () { _render.apply(this, arguments); try { draw(); decorate(); } catch (e) {} };
