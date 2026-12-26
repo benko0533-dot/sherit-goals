@@ -3,7 +3,8 @@
  * הכול מחושב מתוך ההישגים עצמם – אין רשימה נוספת. נטען אחרי קוד המסך ו-addons.js. */
 (function () {
   if (typeof render !== 'function' || !document.getElementById('main')) return;
-  var B = null, open = false, sel = null, timer = null, ask = null, busy = false, err = '';
+  var B = null, open = false, sel = null, timer = null, ask = null, busy = false, err = '', view = 'goal';
+  try { if (localStorage.getItem('sgBoardView') === 'emp') view = 'emp'; } catch (e) {}
 
   var css = document.createElement('style');
   css.textContent = [
@@ -17,6 +18,9 @@
     '#bd .bAct{display:flex;gap:8px;flex-wrap:wrap}',
     '#bd .b{border:1px solid #3C5690;background:transparent;color:#EAF1FF;border-radius:10px;min-height:42px;padding:0 14px;font-size:14.5px;font-weight:700}',
     '#bd .b.on{background:#1FB5A0;border-color:#1FB5A0;color:#06231F}#bd .b:disabled{opacity:.5}',
+    '#bd .seg2{display:inline-flex;border:1px solid #3C5690;border-radius:10px;overflow:hidden}#bd .seg2 button{border:0;background:transparent;color:#EAF1FF;min-height:42px;padding:0 16px;font-size:14.5px;font-weight:700}#bd .seg2 button[aria-pressed=true]{background:#EAF1FF;color:#0B1730}',
+    '#bd .eh{display:flex;align-items:center;gap:12px}#bd .eh .av{grid-row:auto;flex:none}#bd .eh .en{flex:1;min-width:0;font-size:clamp(18px,1.4vw,28px);font-weight:700}#bd .eh .bn{text-align:center;color:#FFD679;font-size:clamp(28px,2.4vw,46px);font-weight:700;line-height:1}#bd .card.lead{border-color:#C9A14A}#bd .card.lead .eh .av{background:#C9A14A;color:#2A1F05}',
+    '#bd .g{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 10px;align-items:center}#bd .g .bar{grid-column:1/3}',
     '#bd .bar{position:relative;height:clamp(9px,.8vw,15px);background:#263B69;border-radius:99px;overflow:hidden}',
     '#bd .bar i{position:absolute;top:0;bottom:0;right:0;left:auto;height:100%;display:block;border-radius:99px}#bd .bar .w{background:#4C76B8}#bd .bar .d{background:#35D6BE}',
     '#bd .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:clamp(8px,.8vw,16px)}',
@@ -79,6 +83,23 @@
     var emps = Object.keys(by).map(function (k) { return by[k]; }).sort(function (x, y) { return y.done - x.done || y.way - x.way || y.n - x.n; });
     return { m: m, as: as, goal: goal, done: done, way: way, ready: ready, emps: emps, own: !m.goal, inWay: as.filter(function (a) { return !isDone(a); }).length };
   }
+  /* אותם הישגים, מקובצים לפי עובד: כמה הביא, ומה החלק שלו בכל יעד */
+  function byEmp(L) {
+    var E = {};
+    L.forEach(function (c) {
+      c.emps.forEach(function (e) {
+        var x = E[e.name] = E[e.name] || { name: e.name, done: 0, n: 0, ready: 0, acts: 0, actsDone: 0, goals: [] };
+        var mine = c.as.filter(function (a) { return a.emp === e.name; });
+        mine.forEach(function (a) {
+          x.acts += a.n; x.actsDone += a.d;
+          if (isDone(a)) x.done++; else { x.n++; if (a.n && a.d === a.n) x.ready++; }
+        });
+        x.goals.push({ c: c, e: e });
+      });
+    });
+    return Object.keys(E).map(function (k) { var x = E[k]; x.goals.sort(function (p, q) { return q.e.done / q.c.goal - p.e.done / p.c.goal || q.e.way / q.c.goal - p.e.way / p.c.goal; }); return x; })
+      .sort(function (p, q) { return q.done - p.done || (q.acts ? q.actsDone / q.acts : 0) - (p.acts ? p.actsDone / p.acts : 0); });
+  }
   function bar(d, w, goal) {
     var a = Math.min(100, goal ? d / goal * 100 : 0), b = Math.min(100, goal ? (d + w) / goal * 100 : 0);
     return '<div class="bar"><i class="w" style="width:' + b + '%"></i><i class="d" style="width:' + a + '%"></i></div>';
@@ -98,13 +119,21 @@
     var lead = Object.keys(tot).sort(function (x, y) { return tot[y] - tot[x]; }), ties = lead.filter(function (n) { return tot[n] === tot[lead[0]]; });
     var end = new Date(2027, 11, 31), days = Math.max(0, Math.ceil((end - new Date(B.now)) / 864e5));
 
-    var h = '<div class="in"><div class="top"><h1>יעדים והישגים 2027</h1><div class="all"><div class="t"><b>הושלם ' + (pc(avg, 100)) + '%</b><span>ממוצע כל היעדים</span></div>' + bar(avg, avgW - avg, 100) + '</div><div class="bAct">'
+    var h = '<div class="in"><div class="top"><h1>יעדים והישגים 2027</h1><div class="all"><div class="t"><b>הושלם ' + (pc(avg, 100)) + '%</b><span>ממוצע כל היעדים</span></div>' + bar(avg, avgW - avg, 100) + '</div><div class="bAct"><span class="seg2" role="group" aria-label="תצוגה"><button type="button" data-b="view" data-v="goal" aria-pressed="' + (view === 'goal') + '">לפי יעד</button><button type="button" data-b="view" data-v="emp" aria-pressed="' + (view === 'emp') + '">לפי עובד</button></span>'
       + (mgr ? '<button type="button" class="b' + (B.open ? ' on' : '') + '" data-b="share" ' + (busy ? 'disabled' : '') + '>' + (B.open ? 'פתוח לעובדים ✓' : 'לפתוח לעובדים') + '</button>' : '')
       + '<button type="button" class="b" data-b="full">מסך מלא</button>' + close + '</div></div>';
     h += '<div class="tiles">' + L.filter(function (c) { return c.m.goal; }).map(function (c) {
       return '<div class="tile"><b>' + fmt(c.done) + '</b><span>' + esc(c.m.short) + '</span><span>מתוך ' + fmt(c.goal) + '</span></div>';
     }).join('') + '</div><div class="cards">';
-    h += L.map(function (c) {
+    if (view === 'emp') h += byEmp(L).map(function (x, i) {
+      var top = x.goals.slice(0, 4), more = x.goals.length - top.length;
+      return '<button type="button" class="card' + (i === 0 && x.done ? ' lead' : '') + '" data-b="sel" data-v="' + esc('@' + x.name) + '"><span class="eh"><span class="av" aria-hidden="true">' + esc(ini(x.name)) + '</span><span class="en">' + esc(x.name) + '</span><span class="bn">' + x.done + '</span></span>'
+        + '<span class="sb">' + (x.done === 1 ? 'הישג אחד הושג' : x.done + ' הישגים הושגו') + (x.n ? ' · ' + nn(x.n, 'אחד בדרך', 'בדרך') : '') + ' · ' + x.actsDone + '/' + x.acts + ' פעולות' + (mgr && x.ready ? ' · ' + nn(x.ready, 'אחד מחכה לאישור', 'מחכים לאישור') : '') + '</span>'
+        + top.map(function (g) {
+          return '<span class="g"><span class="pn">' + esc(g.c.m.short) + '</span><span class="pv">' + (g.e.done ? pc(g.e.done, g.c.goal) + '% מהיעד' : nn(g.e.n, 'אחד בדרך', 'בדרך')) + '</span>' + bar(g.e.done, g.e.way, g.c.goal) + '</span>';
+        }).join('') + (more > 0 ? '<span class="sb">ועוד ' + nn(more, 'תחום אחד', 'תחומים') + '</span>' : '') + '</button>';
+    }).join('');
+    else h += L.map(function (c) {
       var top = c.emps.slice(0, 4), more = c.emps.length - top.length;
       return '<button type="button" class="card" data-b="sel" data-v="' + esc(c.m.num) + '"><span class="ch"><span>' + esc(c.m.short) + '</span><em>' + pc(c.done, c.goal) + '%</em></span>' + bar(c.done, c.way, c.goal)
         + '<span class="sb">' + (c.own ? fmt(c.done) + ' מתוך ' + nn(c.goal, 'הישג אחד', 'הישגים') : fmt(c.done) + ' מתוך ' + fmt(c.goal)) + (c.inWay ? ' · ' + nn(c.inWay, 'אחד בדרך', 'בדרך') : '') + (mgr && c.ready ? ' · ' + nn(c.ready, 'אחד מחכה לאישור', 'מחכים לאישור') : '') + '</span>'
@@ -121,21 +150,23 @@
 
   /* לחיצה על תחום: מה הושג, כמה אחוזים מהיעד ומי הביא. למנהל גם אישור והגדרת היעד */
   function detail(L, mgr) {
-    var c = sel && L.filter(function (x) { return x.m.num === sel; })[0];
+    var emp = sel && sel.charAt(0) === '@' ? sel.slice(1) : '', c = sel && L.filter(function (x) { return x.m.num === sel; })[0];
+    if (emp) c = { emp: emp, as: [].concat.apply([], L.map(function (x) { return x.as.filter(function (a) { return a.emp === emp; }); })) };
+    function of(a) { return emp ? L.filter(function (x) { return x.m.num === a.master; })[0] : c; }
     if (!c) { dd.style.display = 'none'; dd.innerHTML = ''; return; }
     var done = c.as.filter(isDone), rdy = c.as.filter(function (a) { return !isDone(a) && a.n && a.d === a.n; }), way = c.as.filter(function (a) { return !isDone(a) && !(a.n && a.d === a.n); });
     function askRow(a) {
-      return '<div class="r"><div><b>' + esc(a.name) + '</b><div class="s">כמה זה מוסיף ליעד "' + esc(c.m.short) + '"?</div></div><input class="n" id="bdAmt" type="number" min="1" value="' + (a.amt || 1) + '" aria-label="כמה זה מוסיף ליעד"><button type="button" class="ok" data-b="yes" data-v="' + esc(a.id) + '">אישור</button><button type="button" class="gh" data-b="no">ביטול</button></div>';
+      return '<div class="r"><div><b>' + esc(a.name) + '</b><div class="s">כמה זה מוסיף ליעד "' + esc(of(a).m.short) + '"?</div></div><input class="n" id="bdAmt" type="number" min="1" value="' + (a.amt || 1) + '" aria-label="כמה זה מוסיף ליעד"><button type="button" class="ok" data-b="yes" data-v="' + esc(a.id) + '">אישור</button><button type="button" class="gh" data-b="no">ביטול</button></div>';
     }
     function r(a, k) {
       if (ask === a.id) return askRow(a);
       var amt = a.amt || 1;
-      return '<div class="r"><div><b>' + esc(a.name || 'הישג בעבודה') + '</b><div class="s">' + esc(a.emp) + (k === 'done' ? ' · ' + (c.m.goal ? '+' + fmt(amt) + ', ' : '') + pc(amt, c.goal) + '% מהיעד' : ' · ' + a.d + '/' + a.n + ' פעולות') + '</div></div>'
+      return '<div class="r"><div><b>' + esc(a.name || 'הישג בעבודה') + '</b><div class="s">' + esc(emp ? of(a).m.short : a.emp) + (k === 'done' ? ' · ' + (of(a).m.goal ? '+' + fmt(amt) + ', ' : '') + pc(amt, of(a).goal) + '% מהיעד' : ' · ' + a.d + '/' + a.n + ' פעולות') + '</div></div>'
         + (mgr ? (k === 'done' ? '<button type="button" class="gh" data-b="undo" data-v="' + esc(a.id) + '">ביטול הושג</button>' : '<button type="button" class="' + (k === 'rdy' ? 'ok' : 'gh') + '" data-b="ask" data-v="' + esc(a.id) + '">הושג ✓</button>') : '') + '</div>';
     }
-    dd.innerHTML = '<div class="dl" role="dialog" aria-label="' + esc(c.m.short) + '"><div class="r" style="border:0;padding:0"><div><h2>' + esc(c.m.short) + ': ' + fmt(c.done) + ' מתוך ' + fmt(c.goal) + '</h2><div class="s">' + esc(c.m.title) + '</div></div><button type="button" class="gh" data-b="selOff">סגירה</button></div>'
-      + (mgr ? '<div class="f"><div><label for="bdS">שם על המסך</label><input id="bdS" value="' + esc(c.m.short) + '"></div><div><label for="bdG">יעד במספר</label><input id="bdG" type="number" min="0" value="' + (c.m.goal || '') + '" placeholder="לפי הישגים"></div><button type="button" class="ok" data-b="goal">שמירה</button></div>' : '')
-      + (done.length ? '<h3>הושג (' + done.length + ')</h3>' + done.map(function (a) { return r(a, 'done'); }).join('') : '<h3>עוד לא הושג כאן כלום</h3>')
+    dd.innerHTML = '<div class="dl" role="dialog" aria-label="' + esc(emp || c.m.short) + '"><div class="r" style="border:0;padding:0"><div>' + (emp ? '<h2>' + esc(emp) + '</h2><div class="s">כל ההישגים שלו שנספרים ביעדים</div>' : '<h2>' + esc(c.m.short) + ': ' + fmt(c.done) + ' מתוך ' + fmt(c.goal) + '</h2><div class="s">' + esc(c.m.title) + '</div>') + '</div><button type="button" class="gh" data-b="selOff">סגירה</button></div>'
+      + (mgr && !emp ? '<div class="f"><div><label for="bdS">שם על המסך</label><input id="bdS" value="' + esc(c.m.short) + '"></div><div><label for="bdG">יעד במספר</label><input id="bdG" type="number" min="0" value="' + (c.m.goal || '') + '" placeholder="לפי הישגים"></div><button type="button" class="ok" data-b="goal">שמירה</button></div>' : '')
+      + (done.length ? '<h3>הושג (' + done.length + ')</h3>' + done.map(function (a) { return r(a, 'done'); }).join('') : '<h3>' + (emp ? 'עוד אין הישג שאושר' : 'עוד לא הושג כאן כלום') + '</h3>')
       + (rdy.length ? '<h3>כל הפעולות בוצעו (' + rdy.length + ')</h3>' + rdy.map(function (a) { return r(a, 'rdy'); }).join('') : '')
       + (way.length ? '<h3>בדרך (' + way.length + ')</h3>' + way.map(function (a) { return r(a, 'way'); }).join('') : '') + '</div>';
     dd.style.display = '';
@@ -164,6 +195,7 @@
     var a = t.getAttribute('data-b'), v = t.getAttribute('data-v');
     if (a === 'close') return hide();
     if (a === 'sel') { sel = v; ask = null; return draw(); }
+    if (a === 'view') { view = v; try { localStorage.setItem('sgBoardView', v); } catch (x) {} bd.scrollTop = 0; return draw(); }
     if (a === 'selOff') { sel = ask = null; return draw(); }
     if (a === 'full') { if (document.fullscreenElement) document.exitFullscreen(); else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen(); return; }
     if (a === 'share') return call1('setBoardOpen', [!B.open], B.open ? 'נסגר לעובדים' : 'פתוח עכשיו לכל העובדים ✓');
